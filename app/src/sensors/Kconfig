@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+
+menu "Sensors"
+
+choice APP_SAMPLE_SOURCE
+	prompt "Sample source"
+	default APP_SAMPLE_SOURCE_REPLAY
+	help
+	  Concrete source behind the SampleSource interface. Selected per
+	  board in boards/*.conf.
+
+config APP_SAMPLE_SOURCE_REPLAY
+	bool "Synthetic replay source"
+	help
+	  Deterministic synthetic vibration and temperature with selectable
+	  fault scenarios. See src/sensors/replay_source.hpp.
+
+endchoice
+
+if APP_SAMPLE_SOURCE_REPLAY
+
+choice APP_REPLAY_SCENARIO
+	prompt "Replay scenario at boot"
+	default APP_REPLAY_SCENARIO_NORMAL
+	help
+	  Scenario generated at boot. Can be changed at runtime through
+	  ScenarioControl::set_scenario().
+
+config APP_REPLAY_SCENARIO_NORMAL
+	bool "normal"
+
+config APP_REPLAY_SCENARIO_IMBALANCE
+	bool "imbalance"
+
+config APP_REPLAY_SCENARIO_BEARING_FAULT
+	bool "bearing_fault"
+
+config APP_REPLAY_SCENARIO_OVERHEATING
+	bool "overheating"
+
+endchoice
+
+config APP_REPLAY_SEED
+	int "Replay PRNG seed"
+	default 1
+	range 0 2147483647
+	help
+	  Seed for the replay source's PRNG. The same seed and scenario
+	  always produce the same samples.
+
+endif # APP_SAMPLE_SOURCE_REPLAY
+
+endmenu

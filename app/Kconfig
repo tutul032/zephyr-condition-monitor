@@ -9,4 +9,6 @@ config APP_VERSION
 	  Version string reported in the boot banner and, later, as a
 	  ThingsBoard client attribute.
 
+rsource "src/sensors/Kconfig"
+
 source "Kconfig.zephyr"
