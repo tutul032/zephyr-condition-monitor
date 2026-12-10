@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "Zephyr condition monitor"
+
+config APP_VERSION
+	string "Application version"
+	default "0.1.0"
+	help
+	  Version string reported in the boot banner and, later, as a
+	  ThingsBoard client attribute.
+
+source "Kconfig.zephyr"
