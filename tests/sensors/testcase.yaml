@@ -1,0 +1,8 @@
+tests:
+  sensors.replay_source:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - sensors
