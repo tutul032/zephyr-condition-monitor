@@ -48,6 +48,19 @@ Expected output on `native_sim`:
 [00:00:00.000,000] <inf> app: zephyr-condition-monitor v0.1.0 on native_sim/native
 ```
 
+### Simulated scenarios
+
+On `native_sim` the sensor is a deterministic synthetic source with four
+scenarios: `normal`, `imbalance`, `bearing_fault`, `overheating` (physics and
+ranges in `app/src/sensors/replay_source.hpp`). Choose the boot scenario and
+seed with Kconfig:
+
+```sh
+west build -b native_sim app -p auto -- \
+  -DCONFIG_APP_REPLAY_SCENARIO_BEARING_FAULT=y -DCONFIG_APP_REPLAY_SEED=42
+./build/zephyr/zephyr.exe -stop_at=10      # run 10 s of simulated time, then exit
+```
+
 ### Secrets
 
 The ThingsBoard access token goes in `app/local.conf` (gitignored), added with
