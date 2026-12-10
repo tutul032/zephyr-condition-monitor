@@ -1,0 +1,26 @@
+# T2 west manifest: this repository is the manifest repository.
+#
+# Fresh clone / CI:
+#   west init -l zephyr-condition-monitor && west update
+#
+# Only the modules the firmware needs are fetched. In Zephyr v4.5.0 the
+# Cortex-M core headers come from cmsis_6; the legacy cmsis module covers
+# Cortex-A/R only.
+manifest:
+  self:
+    path: zephyr-condition-monitor
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - cmsis-dsp
+          - hal_stm32
