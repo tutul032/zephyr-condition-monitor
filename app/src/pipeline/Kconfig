@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: Apache-2.0
+
+menu "Processing pipeline"
+
+comment "Threads: sampling -> features -> health (lower number = higher priority)"
+
+config APP_SAMPLING_PRIORITY
+	int "Sampling thread priority"
+	default 5
+	help
+	  Highest of the pipeline: it must keep pace with the sensor.
+
+config APP_SAMPLING_STACK_SIZE
+	int "Sampling thread stack size"
+	default 1024
+
+config APP_FEATURES_PRIORITY
+	int "Features thread priority"
+	default 7
+
+config APP_FEATURES_STACK_SIZE
+	int "Features thread stack size"
+	default 2048
+
+config APP_HEALTH_PRIORITY
+	int "Health thread priority"
+	default 9
+
+config APP_HEALTH_STACK_SIZE
+	int "Health thread stack size"
+	default 2048
+	help
+	  Formats one log line with floats per block.
+
+config APP_FEATURES_QUEUE_DEPTH
+	int "Feature records queued between features and health threads"
+	default 4
+	range 1 64
+
+endmenu

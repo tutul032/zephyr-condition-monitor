@@ -16,4 +16,5 @@ target_sources(app PRIVATE
   src/led/led_factory.cpp
   src/led/log_led.cpp
   src/led/status_indicator.cpp
+  src/pipeline/pipeline.cpp
 )
