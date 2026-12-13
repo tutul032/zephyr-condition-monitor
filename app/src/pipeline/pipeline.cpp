@@ -8,6 +8,8 @@
 
 #include <math.h>
 
+#include "control/commands.hpp"
+#include "control/status.hpp"
 #include "health/health_monitor.hpp"
 #include "led/led_factory.hpp"
 #include "led/status_indicator.hpp"
@@ -190,6 +192,15 @@ void health_entry(void * /*p1*/, void * /*p2*/, void * /*p3*/)
 		FeatureRecord rec{};
 		(void)k_msgq_get(&features_q, &rec, K_FOREVER);
 
+		// Remote commands (RPC): applied here, the only thread that owns the
+		// monitor and the indicator. At most one block (~307 ms) late.
+		control::Command cmd;
+		while (control::take(cmd)) {
+			if (!control::apply(cmd, monitor, indicator)) {
+				LOG_WRN("command rejected (invalid thresholds)");
+			}
+		}
+
 		const health::Inputs in{
 			fmaxf(rec.x.velocity_rms, rec.y.velocity_rms),
 			fmaxf(rec.x.kurtosis, rec.y.kurtosis),
@@ -199,6 +210,14 @@ void health_entry(void * /*p1*/, void * /*p2*/, void * /*p3*/)
 		indicator.show(st.level);
 
 		const led::Color color = led::default_led().color();
+		control::Snapshot snap;
+		snap.level = st.level;
+		snap.trigger = st.trigger;
+		snap.led = color;
+		snap.led_auto = !indicator.overridden();
+		snap.thresholds = monitor.thresholds();
+		control::publish(snap);
+
 		const auto blocks_dropped = static_cast<uint32_t>(atomic_get(&dropped_blocks));
 		const auto records_dropped = static_cast<uint32_t>(atomic_get(&dropped_records));
 		(void)tx.offer(make_telemetry(rec, st, color,
@@ -222,6 +241,9 @@ int start()
 	if (rc != 0) {
 		return rc;
 	}
+
+	// Before the transport: its thread may post commands (RPC).
+	control::init();
 
 	// Telemetry is optional: a transport that cannot start (e.g. no access
 	// token) has logged why; sampling, features and health run regardless.
