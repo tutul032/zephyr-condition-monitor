@@ -96,14 +96,13 @@ public:
 	// constexpr so a static instance is constant-initialised (no static
 	// constructor needed).
 	constexpr ReplaySource(Scenario initial, uint32_t seed)
-		: current_(static_cast<atomic_val_t>(initial)), requested_(kNoRequest),
-		  rng_(seed_to_state(seed))
+		: current_(static_cast<atomic_val_t>(initial)), rng_(seed_to_state(seed))
 	{
 	}
 
 	int read_block(SampleBlock &out) override;
 	int set_scenario(Scenario s) override;
-	Scenario scenario() const override;
+	[[nodiscard]] Scenario scenario() const override;
 
 private:
 	static constexpr atomic_val_t kNoRequest = -1;
@@ -125,7 +124,7 @@ private:
 	float bounded_noise(); // unit variance, in [-6, 6)
 
 	atomic_t current_;   // Scenario being generated
-	atomic_t requested_; // Scenario requested by set_scenario(), or kNoRequest
+	atomic_t requested_ = kNoRequest; // Scenario requested by set_scenario(), or kNoRequest
 	uint32_t rng_;
 
 	// Scenario clock and signal state, reset when a scenario is applied.
