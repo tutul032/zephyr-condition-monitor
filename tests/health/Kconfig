@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The app's pipeline options (CONFIG_APP_COMMAND_QUEUE_DEPTH) for control/.
+
+rsource "../../app/src/pipeline/Kconfig"
+
+source "Kconfig.zephyr"

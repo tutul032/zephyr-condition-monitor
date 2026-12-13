@@ -39,6 +39,8 @@ public:
 	void clear_override();
 
 	[[nodiscard]] bool overridden() const { return overridden_; }
+	// Colour last set on the LED (the override colour while overridden).
+	[[nodiscard]] Color color() const { return last_; }
 
 private:
 	void apply(Color c);

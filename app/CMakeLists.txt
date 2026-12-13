@@ -11,6 +11,8 @@ target_sources(app PRIVATE
   src/main.cpp
   src/sensors/replay_source.cpp
   src/sensors/source_factory.cpp
+  src/control/commands.cpp
+  src/control/status.cpp
   src/dsp/features.c
   src/health/health_monitor.cpp
   src/led/led_factory.cpp
