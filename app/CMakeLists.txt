@@ -17,4 +17,15 @@ target_sources(app PRIVATE
   src/led/log_led.cpp
   src/led/status_indicator.cpp
   src/pipeline/pipeline.cpp
+  src/transport/transport_factory.cpp
+)
+
+# Concrete telemetry transport, chosen per board (boards/*.conf).
+target_sources_ifdef(CONFIG_APP_TRANSPORT_NULL app PRIVATE
+  src/transport/null_transport.cpp
+)
+target_sources_ifdef(CONFIG_APP_TRANSPORT_MQTT app PRIVATE
+  src/transport/mqtt_transport.cpp
+  src/telemetry/telemetry_json.c
+  src/telemetry/telemetry_record.cpp
 )

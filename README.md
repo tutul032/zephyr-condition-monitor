@@ -129,10 +129,69 @@ west build -b native_sim app -p auto -- \
 ./build/zephyr/zephyr.exe -stop_at=10      # run 10 s of simulated time, then exit
 ```
 
-### Secrets
+### Telemetry to ThingsBoard
 
-The ThingsBoard access token goes in `app/local.conf` (gitignored), added with
-`west build ... -- -DEXTRA_CONF_FILE=local.conf`.
+On `native_sim` the node publishes to ThingsBoard over MQTT, using
+offloaded sockets (NSOS): Zephyr's sockets are the host's own, so no TAP
+interface and no root are needed and `127.0.0.1:1883` reaches ThingsBoard in
+Docker. `steval_stwinbx1` has no network yet and uses a null transport
+(telemetry is discarded; the build pulls in no networking).
+
+1. In ThingsBoard, create the device `stwin-node-01` and copy its access token
+   (Devices > stwin-node-01 > Copy access token).
+2. Put the token in `app/local.conf`, which is gitignored. Never commit it.
+
+   ```sh
+   cp app/local.conf.example app/local.conf   # then fill in the token
+   ```
+
+   ```
+   CONFIG_APP_TB_ACCESS_TOKEN="<device access token>"
+   ```
+3. Build with the extra config file and run:
+
+   ```sh
+   west build -b native_sim app -p auto -- -DEXTRA_CONF_FILE=local.conf
+   ./build/zephyr/zephyr.exe
+   ```
+
+   ```
+   <inf> mqtt: telemetry to 127.0.0.1:1883 every 2000 ms (token set, 20 chars)
+   <inf> mqtt: connected to 127.0.0.1:1883
+   <inf> mqtt: attributes: {"fw_version":"0.1.0","board":"native_sim/native","scenario":"normal"}
+   <inf> mqtt: telemetry (... B, every 2000 ms): {"vel_rms_x":0.43,...}
+   ```
+
+Without a token the node logs `CONFIG_APP_TB_ACCESS_TOKEN is empty: telemetry
+disabled ...` and runs everything else as usual.
+
+Options (Kconfig, `app/src/transport/Kconfig`; set them in `local.conf` or with
+`-DCONFIG_...`):
+
+| Option | Default | |
+|---|---|---|
+| `CONFIG_APP_TB_HOST` | `"127.0.0.1"` | broker host name or IPv4 address |
+| `CONFIG_APP_TB_PORT` | `1883` | |
+| `CONFIG_APP_TB_ACCESS_TOKEN` | `""` | device token (secret, `local.conf` only) |
+| `CONFIG_APP_TELEMETRY_PERIOD_MS` | `2000` | publish period |
+| `CONFIG_APP_MQTT_LOG_LEVEL_DBG` | `n` | log every publish |
+
+Every period the latest block is published to `v1/devices/me/telemetry`:
+
+| Keys | |
+|---|---|
+| `vel_rms_x`, `vel_rms_y`, `vel_rms_z` | velocity RMS, mm/s (10–1000 Hz) |
+| `rms_x/y/z`, `kurtosis_x/y/z`, `crest_x/y/z` | acceleration RMS (g), kurtosis, crest factor |
+| `dominant_hz_x` | dominant frequency of x, Hz |
+| `band_0_50_x`, `band_50_200_x`, `band_200_500_x`, `band_500_1000_x`, `band_1000_1666_x` | band energies of x, g² |
+| `temp_c` | temperature, °C |
+| `state`, `trigger`, `led` | `OK`/`WARN`/`ALARM`, metric that triggered it, LED colour |
+| `drops` | blocks, feature records and telemetry records dropped since boot |
+
+On each connect the client attributes `fw_version`, `board` and `scenario` go
+to `v1/devices/me/attributes`. If the broker goes away (e.g.
+`docker compose restart`), the node reconnects with exponential backoff
+(1, 2, 4 ... 30 s) and never stops sampling.
 
 ## License
 

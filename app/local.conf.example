@@ -1,0 +1,5 @@
+# Copy to app/local.conf (gitignored) and fill in the ThingsBoard device
+# access token (Devices > stwin-node-01 > Copy access token). Build with:
+#   west build -b native_sim app -p auto -- -DEXTRA_CONF_FILE=local.conf
+# Never commit the token.
+CONFIG_APP_TB_ACCESS_TOKEN=""

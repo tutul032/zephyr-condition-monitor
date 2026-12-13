@@ -9,6 +9,8 @@
 // - features: dsp_compute() on x, y and z (dsp is not reentrant: only this
 //   thread calls it).
 // - health: HealthMonitor + StatusIndicator, one log line per block.
+//   It also hands one TelemetryRecord per block to the board's transport
+//   (transport_factory.hpp), which never blocks it.
 //
 // Blocks come from a static pool of 3, passed by pointer. A full queue drops
 // the block or record and counts it; the sampler never blocks on a queue.
