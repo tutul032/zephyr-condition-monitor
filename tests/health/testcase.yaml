@@ -1,0 +1,8 @@
+tests:
+  health.monitor:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - health
