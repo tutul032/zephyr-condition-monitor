@@ -10,5 +10,7 @@ config APP_VERSION
 	  ThingsBoard client attribute.
 
 rsource "src/sensors/Kconfig"
+rsource "src/led/Kconfig"
+rsource "src/pipeline/Kconfig"
 
 source "Kconfig.zephyr"

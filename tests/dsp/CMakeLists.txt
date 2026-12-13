@@ -12,6 +12,8 @@ target_include_directories(app PRIVATE ${APP_SRC})
 target_sources(app PRIVATE
   src/test_features.c
   src/test_scenarios.cpp
+  src/test_health_e2e.cpp
   ${APP_SRC}/dsp/features.c
   ${APP_SRC}/sensors/replay_source.cpp
+  ${APP_SRC}/health/health_monitor.cpp
 )
