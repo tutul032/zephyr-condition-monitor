@@ -48,7 +48,9 @@ Expected output on `native_sim`:
 ```
 *** Booting Zephyr OS build v4.5.0 ***
 [00:00:00.000,000] <inf> app: zephyr-condition-monitor v0.1.0 on native_sim/native
-[00:00:00.000,000] <inf> app: scenario=normal rms_x=0.0163 g kurtosis_x=2.87 vel_rms_x=0.42 mm/s dominant_x=26.0 Hz temp=34.99 C dsp=0 us
+[00:00:00.000,000] <inf> led: LED off -> green
+[00:00:00.000,000] <inf> pipeline: seq=0 state=OK(none) vel=0.44 mm/s kurt=2.95 temp=35.0 C dom_x=24.8 Hz led=green dsp=0 us drops=0/0
+[00:00:00.300,000] <inf> pipeline: seq=1 state=OK(none) vel=0.43 mm/s kurt=2.95 temp=35.0 C dom_x=25.4 Hz led=green dsp=0 us drops=0/0
 ```
 
 ### Static analysis
@@ -74,9 +76,45 @@ frequency, and velocity RMS in mm/s over 10–1000 Hz (ISO 10816 style,
 integrated in the frequency domain). Buffers are static: `dsp_compute()` is
 not reentrant.
 
-The `dsp=` figure in the log is the processing time of one block, measured with
+The `dsp=` figure in the log is the processing time of one block (x, y and z), measured with
 `k_cycle_get_32()`. It is meaningful on the board only: on `native_sim`
 simulated time does not advance while code runs, so it reads 0 us.
+
+### Pipeline
+
+```
+SampleSource --> [sampling] --block*--> [features] --FeatureRecord--> [health] --> LED, log
+                  prio 5    k_msgq(1)    prio 7, dsp   k_msgq(4)       prio 9
+```
+
+- **sampling** reads one block per 1024/3333 Hz = 307 ms, paced on absolute
+  deadlines (no drift). Blocks come from a static pool of 3 passed by pointer.
+- **features** runs `dsp_compute()` on x, y and z (only this thread uses dsp).
+- **health** feeds the HealthMonitor, drives the LED and logs one line per block.
+- A full queue drops the block or record and counts it (`drops=blocks/records`);
+  the sampler never blocks. Priorities, stack sizes and the record queue depth
+  are Kconfig options (`app/src/pipeline/Kconfig`).
+
+### Health
+
+`app/src/health/` (pure C++, no Zephyr) turns each block into OK / WARN / ALARM
+and names the metric that triggered it; the overall state is the worst metric.
+
+| Metric | Input | WARN | ALARM |
+|---|---|---|---|
+| velocity RMS (ISO 10816 class I) | max of x, y | 1.8 mm/s | 4.5 mm/s |
+| kurtosis | max of x, y | 4 | 6 |
+| temperature | | 60 °C | 75 °C |
+
+A level is entered after 3 consecutive blocks at or above its threshold and
+left after 10 consecutive blocks below 90 % of it, so input oscillating around
+a threshold does not flap. Thresholds can be changed at runtime
+(`set_thresholds()`, validated: 0 < WARN < ALARM). The LED shows green /
+yellow / red for the state unless a manual override is set.
+
+On the replay scenarios (`tests/dsp`, `health_e2e`): normal stays OK for 10
+minutes; bearing_fault reaches ALARM (kurtosis) in 0.9 s, imbalance (velocity)
+in 7.7 s, overheating (temperature) in 80.2 s.
 
 ### Simulated scenarios
 
