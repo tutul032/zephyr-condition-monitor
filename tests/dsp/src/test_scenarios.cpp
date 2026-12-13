@@ -72,7 +72,7 @@ ZTEST(dsp_scenarios, test_normal_velocity_in_iso_zone_a)
 		mean_x_feature(src, 10, [](const dsp_features &f) { return f.velocity_rms; });
 
 	TC_PRINT("normal: velocity_rms(x)=%.3f mm/s\n", static_cast<double>(v));
-	zassert_true(v < 0.01f, "velocity %f mm/s", static_cast<double>(v));
+	zassert_true(v < 1.12f, "velocity %f mm/s", static_cast<double>(v));
 }
 
 ZTEST(dsp_scenarios, test_imbalance_held_velocity_above_4_5)
