@@ -57,9 +57,28 @@ struct telemetry_json {
 int telemetry_json_encode(const struct telemetry_json *v, char *buf, size_t len,
 			  uint32_t *nonfinite);
 
-/* Client attributes for v1/devices/me/attributes. Returns length or -errno. */
-int telemetry_json_encode_attributes(const char *fw_version, const char *board,
-				     const char *scenario, char *buf, size_t len);
+/*
+ * Client attributes for v1/devices/me/attributes: sent on connect and after
+ * each successful RPC. Thresholds are flat keys so a dashboard can show them
+ * directly. Strings must not be NULL.
+ */
+struct telemetry_attributes {
+	const char *fw_version;
+	const char *board;
+	const char *scenario; /* replay scenario, or "hw" */
+	const char *led;      /* colour shown */
+	const char *led_mode; /* "auto", or the override colour */
+	float vel_warn;       /* mm/s */
+	float vel_alarm;
+	float kurt_warn;
+	float kurt_alarm;
+	float temp_warn;      /* degrees C */
+	float temp_alarm;
+};
+
+/* Returns length or -errno; non-finite thresholds are sent as 0. */
+int telemetry_json_encode_attributes(const struct telemetry_attributes *a, char *buf,
+				     size_t len);
 
 #ifdef __cplusplus
 }

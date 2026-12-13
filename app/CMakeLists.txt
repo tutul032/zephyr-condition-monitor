@@ -11,6 +11,8 @@ target_sources(app PRIVATE
   src/main.cpp
   src/sensors/replay_source.cpp
   src/sensors/source_factory.cpp
+  src/control/commands.cpp
+  src/control/status.cpp
   src/dsp/features.c
   src/health/health_monitor.cpp
   src/led/led_factory.cpp
@@ -26,6 +28,8 @@ target_sources_ifdef(CONFIG_APP_TRANSPORT_NULL app PRIVATE
 )
 target_sources_ifdef(CONFIG_APP_TRANSPORT_MQTT app PRIVATE
   src/transport/mqtt_transport.cpp
+  src/rpc/rpc_handler.cpp
+  src/rpc/rpc_json.c
   src/telemetry/telemetry_json.c
   src/telemetry/telemetry_record.cpp
 )

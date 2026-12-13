@@ -37,4 +37,13 @@ config APP_FEATURES_QUEUE_DEPTH
 	default 4
 	range 1 64
 
+config APP_COMMAND_QUEUE_DEPTH
+	int "Commands (LED, thresholds) queued for the health thread"
+	default 4
+	range 1 16
+	help
+	  Remote commands are posted here from the mqtt thread and applied by
+	  the health thread before its next block. A full queue rejects the
+	  command ("busy") rather than blocking.
+
 endmenu

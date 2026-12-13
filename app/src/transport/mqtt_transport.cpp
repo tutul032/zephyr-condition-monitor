@@ -11,8 +11,9 @@
 #include <errno.h>
 #include <string.h>
 
+#include "rpc/rpc_handler.hpp"
+#include "rpc/rpc_json.h"
 #include "sensors/source_factory.hpp"
-#include "telemetry/telemetry_json.h"
 
 LOG_MODULE_REGISTER(mqtt, CONFIG_APP_MQTT_LOG_LEVEL);
 
@@ -24,6 +25,8 @@ using telemetry::TelemetryRecord;
 
 constexpr char kTelemetryTopic[] = "v1/devices/me/telemetry";
 constexpr char kAttributesTopic[] = "v1/devices/me/attributes";
+constexpr char kRpcRequestTopic[] = "v1/devices/me/rpc/request/+";
+constexpr char kRpcResponsePrefix[] = "v1/devices/me/rpc/response/";
 constexpr char kToken[] = CONFIG_APP_TB_ACCESS_TOKEN;
 constexpr char kClientId[] = CONFIG_APP_MQTT_CLIENT_ID;
 constexpr int32_t kBackoffMinMs = 1000;
@@ -56,7 +59,68 @@ TelemetryRecord latest;
 bool have_new;
 uint32_t published; // telemetry messages in this session
 
-void on_event(mqtt_client * /*c*/, const mqtt_evt *evt)
+// One RPC request, copied out of the PUBLISH event and handled by serve()
+// after mqtt_input() returns (one packet per call, so one slot is enough).
+struct PendingRpc {
+	bool pending;
+	uint32_t id;
+	size_t len; // payload length as received; > RPC_MAX_PAYLOAD: not stored
+	char payload[RPC_MAX_PAYLOAD + 1];
+};
+PendingRpc rpc;
+char rpc_reply[384];
+
+// Read the PUBLISH payload so the stream stays in sync; keep it if it fits.
+void receive_rpc(mqtt_client *c, const mqtt_publish_param &p)
+{
+	const mqtt_utf8 &topic = p.message.topic.topic;
+	const size_t len = p.message.payload.len;
+
+	if (p.message.topic.qos == MQTT_QOS_1_AT_LEAST_ONCE) {
+		mqtt_puback_param ack{};
+		ack.message_id = p.message_id;
+		(void)mqtt_publish_qos1_ack(c, &ack);
+	}
+
+	uint32_t id = 0;
+	const bool valid = rpc_request_id(reinterpret_cast<const char *>(topic.utf8), topic.size,
+					  &id) == 0;
+	const bool keep = valid && !rpc.pending && len <= RPC_MAX_PAYLOAD;
+
+	if (keep) {
+		if (mqtt_readall_publish_payload(c, reinterpret_cast<uint8_t *>(rpc.payload), len) !=
+		    0) {
+			return; // the library closes the connection
+		}
+	} else {
+		uint8_t discard[64];
+		for (size_t left = len; left > 0;) {
+			const size_t n = MIN(left, sizeof(discard));
+			if (mqtt_readall_publish_payload(c, discard, n) != 0) {
+				return;
+			}
+			left -= n;
+		}
+	}
+
+	if (!valid) {
+		LOG_WRN("ignored PUBLISH on %.*s (not an RPC request)",
+			static_cast<int>(MIN(topic.size, 64U)), topic.utf8);
+		return;
+	}
+	if (rpc.pending) {
+		LOG_WRN("rpc %u dropped: previous request not handled yet", id);
+		return;
+	}
+	rpc.pending = true;
+	rpc.id = id;
+	rpc.len = len;
+	if (keep) {
+		rpc.payload[len] = '\0';
+	}
+}
+
+void on_event(mqtt_client *c, const mqtt_evt *evt)
 {
 	switch (evt->type) {
 	case MQTT_EVT_CONNACK:
@@ -70,6 +134,12 @@ void on_event(mqtt_client * /*c*/, const mqtt_evt *evt)
 		break;
 	case MQTT_EVT_DISCONNECT:
 		connected = false;
+		break;
+	case MQTT_EVT_PUBLISH:
+		receive_rpc(c, evt->param.publish);
+		break;
+	case MQTT_EVT_SUBACK:
+		LOG_INF("subscribed to %s", kRpcRequestTopic);
 		break;
 	default:
 		break;
@@ -213,13 +283,9 @@ int publish(const char *topic, size_t topic_len, const char *data, size_t len)
 	return mqtt_publish(&client, &p);
 }
 
-int publish_attributes()
+int publish_attributes(const rpc::Attributes &a)
 {
-	const sensors::ScenarioControl *control = sensors::scenario_control();
-	const char *scenario =
-		control != nullptr ? sensors::scenario_name(control->scenario()) : "hw";
-	const int len = telemetry_json_encode_attributes(CONFIG_APP_VERSION, CONFIG_BOARD_TARGET,
-							 scenario, payload, sizeof(payload));
+	const int len = rpc::encode_attributes(a, payload, sizeof(payload));
 	if (len < 0) {
 		LOG_ERR("attributes encode failed: %d", len);
 		return len;
@@ -228,6 +294,51 @@ int publish_attributes()
 			       static_cast<size_t>(len));
 	if (rc == 0) {
 		LOG_INF("attributes: %s", payload);
+	}
+	return rc;
+}
+
+int subscribe_rpc()
+{
+	mqtt_topic topic{};
+	topic.topic.utf8 = reinterpret_cast<const uint8_t *>(kRpcRequestTopic);
+	topic.topic.size = sizeof(kRpcRequestTopic) - 1;
+	topic.qos = MQTT_QOS_1_AT_LEAST_ONCE;
+
+	mqtt_subscription_list list{};
+	list.list = &topic;
+	list.list_count = 1;
+	list.message_id = ++message_id;
+	return mqtt_subscribe(&client, &list);
+}
+
+// Handle the pending RPC request: reply, then republish the attributes if it
+// changed something. Returns the first publish error.
+int serve_rpc()
+{
+	if (!rpc.pending) {
+		return 0;
+	}
+	rpc.pending = false;
+
+	const rpc::Result r = rpc::handle(rpc.payload, rpc.len, rpc_reply, sizeof(rpc_reply),
+					  sensors::scenario_control());
+	if (r.len < 0) {
+		LOG_ERR("rpc %u %s: reply encode failed: %d", rpc.id, r.method, r.len);
+		return 0; // ThingsBoard times the request out
+	}
+
+	char topic[sizeof(kRpcResponsePrefix) + 10];
+	const int topic_len = snprintk(topic, sizeof(topic), "%s%u", kRpcResponsePrefix, rpc.id);
+	int rc = publish(topic, static_cast<size_t>(topic_len), rpc_reply,
+			 static_cast<size_t>(r.len));
+	if (r.ok) {
+		LOG_INF("rpc %u %s -> %s", rpc.id, r.method, rpc_reply);
+	} else {
+		LOG_WRN("rpc %u %s -> %s", rpc.id, r.method, rpc_reply);
+	}
+	if (rc == 0 && r.changed) {
+		rc = publish_attributes(r.attributes);
 	}
 	return rc;
 }
@@ -264,7 +375,9 @@ int publish_latest()
 // alive, return on any error.
 void serve()
 {
-	if (publish_attributes() != 0) {
+	rpc.pending = false;
+	if (subscribe_rpc() != 0 ||
+	    publish_attributes(rpc::current_attributes(sensors::scenario_control())) != 0) {
 		(void)mqtt_abort(&client);
 		connected = false;
 		return;
@@ -296,6 +409,11 @@ void serve()
 		int rc = poll_input(static_cast<int32_t>(MAX(wait, int64_t{0})));
 		if (rc < 0) {
 			LOG_WRN("connection lost: %d", rc);
+			break;
+		}
+		rc = serve_rpc();
+		if (rc < 0) {
+			LOG_WRN("rpc reply failed: %d", rc);
 			break;
 		}
 		rc = mqtt_live(&client);

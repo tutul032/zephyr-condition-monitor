@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# The app's options (APP_VERSION, APP_COMMAND_QUEUE_DEPTH) for rpc_handler.
+
+rsource "../../app/Kconfig"
