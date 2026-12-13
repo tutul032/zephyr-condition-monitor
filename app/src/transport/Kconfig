@@ -71,6 +71,10 @@ config APP_MQTT_STACK_SIZE
 	int "MQTT thread stack size"
 	default 4096
 
+module = APP_MQTT
+module-str = MQTT transport
+source "subsys/logging/Kconfig.template.log_config"
+
 endif # APP_TRANSPORT_MQTT
 
 endmenu
