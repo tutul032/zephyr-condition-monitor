@@ -109,8 +109,9 @@ and names the metric that triggered it; the overall state is the worst metric.
 A level is entered after 3 consecutive blocks at or above its threshold and
 left after 10 consecutive blocks below 90 % of it, so input oscillating around
 a threshold does not flap. Thresholds can be changed at runtime
-(`set_thresholds()`, validated: 0 < WARN < ALARM). The LED shows green /
-yellow / red for the state unless a manual override is set.
+(`set_thresholds()`, validated: 0 < WARN < ALARM; remotely with the
+`setThresholds` RPC). The LED shows green / yellow / red for the state unless
+a manual override is set (`setLed` RPC).
 
 On the replay scenarios (`tests/dsp`, `health_e2e`): normal stays OK for 10
 minutes; bearing_fault reaches ALARM (kurtosis) in 0.9 s, imbalance (velocity)
@@ -158,7 +159,8 @@ Docker. `steval_stwinbx1` has no network yet and uses a null transport
    ```
    <inf> mqtt: telemetry to 127.0.0.1:1883 every 2000 ms (token set, 20 chars)
    <inf> mqtt: connected to 127.0.0.1:1883
-   <inf> mqtt: attributes: {"fw_version":"0.1.0","board":"native_sim/native","scenario":"normal"}
+   <inf> mqtt: attributes: {"fw_version":"0.1.0","board":"native_sim/native","scenario":"normal","led":"green",...}
+   <inf> mqtt: subscribed to v1/devices/me/rpc/request/+
    <inf> mqtt: telemetry (... B, every 2000 ms): {"vel_rms_x":0.43,...}
    ```
 
@@ -188,10 +190,67 @@ Every period the latest block is published to `v1/devices/me/telemetry`:
 | `state`, `trigger`, `led` | `OK`/`WARN`/`ALARM`, metric that triggered it, LED colour |
 | `drops` | blocks, feature records and telemetry records dropped since boot |
 
-On each connect the client attributes `fw_version`, `board` and `scenario` go
-to `v1/devices/me/attributes`. If the broker goes away (e.g.
+On each connect, and after every RPC that changes something, the client
+attributes go to `v1/devices/me/attributes`: `fw_version`, `board`,
+`scenario` (`hw` on a real sensor), `led` (colour shown), `led_mode` (`auto` or
+the override colour) and the thresholds `vel_warn`, `vel_alarm`, `kurt_warn`,
+`kurt_alarm`, `temp_warn`, `temp_alarm`. If the broker goes away (e.g.
 `docker compose restart`), the node reconnects with exponential backoff
 (1, 2, 4 ... 30 s) and never stops sampling.
+
+### Remote control (RPC)
+
+The node subscribes to ThingsBoard server-side RPC
+(`v1/devices/me/rpc/request/+`) and replies on
+`v1/devices/me/rpc/response/<id>` with `{"ok":true,...}` or
+`{"ok":false,"error":"..."}`. Unknown methods, bad params and payloads over
+512 B get an error reply; the node keeps running.
+
+| Method | Params | Effect |
+|---|---|---|
+| `setLed` | `{"color":"red"}`: `red`, `yellow`, `green`, `off`, or `auto` | override the LED; `auto` clears the override |
+| `setThresholds` | `{"vel_warn","vel_alarm","kurt_warn","kurt_alarm","temp_warn","temp_alarm"}`, all six | new WARN/ALARM thresholds; rejected unless 0 < warn < alarm |
+| `setScenario` | `{"scenario":"bearing_fault"}`: `normal`, `imbalance`, `bearing_fault`, `overheating` | switch the simulated source (error on a real sensor) |
+| `getStatus` | none | `state`, `trigger`, `led`, `led_mode`, `scenario`, `thresholds` |
+
+The health thread owns the health monitor and the LED, so the mqtt thread
+never calls them: `setLed` and `setThresholds` go through a command queue
+(`CONFIG_APP_COMMAND_QUEUE_DEPTH`, default 4; full replies `busy, try again`)
+that the health thread drains before every block, so they take effect within
+one block (~307 ms). `setScenario` calls the thread-safe scenario control
+directly. `getStatus` reads a snapshot the health thread publishes after every
+block.
+
+From the command line, with the node running (needs `curl` and `jq`):
+
+```sh
+scripts/tb-rpc.sh getStatus
+scripts/tb-rpc.sh setLed '{"color":"red"}'
+scripts/tb-rpc.sh setLed '{"color":"auto"}'
+scripts/tb-rpc.sh setScenario '{"scenario":"bearing_fault"}'   # ALARM (kurtosis) in ~1 s
+scripts/tb-rpc.sh setThresholds '{"vel_warn":2,"vel_alarm":5,"kurt_warn":4.5,"kurt_alarm":7,"temp_warn":60,"temp_alarm":75}'
+```
+
+```
+-> stwin-node-01 setLed {"color":"red"}
+{
+  "ok": true
+}
+```
+
+```
+<inf> mqtt: rpc 1 setLed -> {"ok":true}
+<inf> mqtt: attributes: {...,"led":"red","led_mode":"red",...}
+<inf> led: LED green -> red
+```
+
+The script logs in to ThingsBoard as the tenant and calls the two-way RPC REST
+API (`POST /api/rpc/twoway/<device id>`). Settings: `TB_URL`
+(`http://localhost:8080`), `TB_USER` / `TB_PASS` (`tenant@thingsboard.org` /
+`tenant`, the CE demo tenant), `TB_DEVICE` (`stwin-node-01`), `TB_TIMEOUT_MS`
+(`5000`). It exits 3 if the node replied `ok:false`, 1 if ThingsBoard or the
+node could not be reached. On a dashboard, an RPC button widget (e.g. "RPC
+button" or "Round switch") with the same method and params does the same.
 
 ## License
 
