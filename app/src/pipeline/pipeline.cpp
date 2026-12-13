@@ -13,6 +13,8 @@
 #include "led/status_indicator.hpp"
 #include "sensors/sample_source.hpp"
 #include "sensors/source_factory.hpp"
+#include "telemetry/telemetry_record.hpp"
+#include "transport/transport_factory.hpp"
 
 LOG_MODULE_REGISTER(pipeline, LOG_LEVEL_INF);
 
@@ -151,8 +153,35 @@ void features_entry(void * /*p1*/, void * /*p2*/, void * /*p3*/)
 	}
 }
 
+telemetry::AxisSummary summary(const dsp_features &f)
+{
+	return telemetry::AxisSummary{f.velocity_rms, f.rms, f.kurtosis, f.crest_factor};
+}
+
+telemetry::TelemetryRecord make_telemetry(const FeatureRecord &rec, const health::Status &st,
+					  led::Color color, uint32_t drops)
+{
+	telemetry::TelemetryRecord t{};
+	t.x = summary(rec.x);
+	t.y = summary(rec.y);
+	t.z = summary(rec.z);
+	t.dominant_hz_x = rec.x.dominant_hz;
+	static_assert(telemetry::kBands == DSP_NUM_BANDS, "band count differs");
+	for (size_t b = 0; b < telemetry::kBands; ++b) {
+		t.bands_x[b] = rec.x.band_energy[b];
+	}
+	t.temp_c = rec.temperature_c;
+	t.state = st.level;
+	t.trigger = st.trigger;
+	t.led = color;
+	t.drops = drops;
+	return t;
+}
+
 void health_entry(void * /*p1*/, void * /*p2*/, void * /*p3*/)
 {
+	transport::Transport &tx = transport::default_transport();
+
 	health::HealthMonitor monitor;
 	led::StatusIndicator indicator{led::default_led()};
 	indicator.show(monitor.level());
@@ -169,14 +198,19 @@ void health_entry(void * /*p1*/, void * /*p2*/, void * /*p3*/)
 		const health::Status st = monitor.update(in);
 		indicator.show(st.level);
 
+		const led::Color color = led::default_led().color();
+		const auto blocks_dropped = static_cast<uint32_t>(atomic_get(&dropped_blocks));
+		const auto records_dropped = static_cast<uint32_t>(atomic_get(&dropped_records));
+		(void)tx.offer(make_telemetry(rec, st, color,
+					      blocks_dropped + records_dropped + tx.dropped()));
+
 		LOG_INF("seq=%u state=%s(%s) vel=%.2f mm/s kurt=%.2f temp=%.1f C dom_x=%.1f Hz "
-			"led=%s dsp=%u us drops=%u/%u",
+			"led=%s dsp=%u us drops=%u/%u tx_drops=%u",
 			rec.seq, health::level_name(st.level), health::metric_name(st.trigger),
 			static_cast<double>(in.velocity_rms_mm_s), static_cast<double>(in.kurtosis),
 			static_cast<double>(in.temperature_c), static_cast<double>(rec.x.dominant_hz),
-			led::color_name(led::default_led().color()), rec.dsp_us,
-			static_cast<unsigned>(atomic_get(&dropped_blocks)),
-			static_cast<unsigned>(atomic_get(&dropped_records)));
+			led::color_name(color), rec.dsp_us, static_cast<unsigned>(blocks_dropped),
+			static_cast<unsigned>(records_dropped), static_cast<unsigned>(tx.dropped()));
 	}
 }
 
@@ -188,6 +222,10 @@ int start()
 	if (rc != 0) {
 		return rc;
 	}
+
+	// Telemetry is optional: a transport that cannot start (e.g. no access
+	// token) has logged why; sampling, features and health run regardless.
+	(void)transport::default_transport().start();
 
 	k_msgq_init(&free_q, free_q_buf, sizeof(SampleBlock *), kPoolSize);
 	k_msgq_init(&block_q, block_q_buf, sizeof(SampleBlock *), kBlockQueueDepth);
