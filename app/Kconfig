@@ -12,5 +12,6 @@ config APP_VERSION
 rsource "src/sensors/Kconfig"
 rsource "src/led/Kconfig"
 rsource "src/pipeline/Kconfig"
+rsource "src/transport/Kconfig"
 
 source "Kconfig.zephyr"

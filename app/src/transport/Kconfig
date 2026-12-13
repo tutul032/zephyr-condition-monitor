@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+
+menu "Telemetry transport"
+
+choice APP_TRANSPORT
+	prompt "Telemetry transport"
+	default APP_TRANSPORT_NULL
+	help
+	  Concrete transport behind transport::Transport. Selected per board
+	  in boards/*.conf.
+
+config APP_TRANSPORT_NULL
+	bool "None (discard telemetry)"
+	help
+	  For boards without networking yet: telemetry is discarded.
+
+config APP_TRANSPORT_MQTT
+	bool "MQTT to ThingsBoard"
+	depends on MQTT_LIB && NET_SOCKETS && JSON_LIBRARY_FP_SUPPORT
+	help
+	  Publishes telemetry to ThingsBoard over MQTT (v1/devices/me/...).
+
+endchoice
+
+if APP_TRANSPORT_MQTT
+
+config APP_TB_HOST
+	string "ThingsBoard MQTT host"
+	default "127.0.0.1"
+	help
+	  Host name or IPv4 address of the broker. On native_sim with
+	  offloaded sockets this is resolved and reached on the host network.
+
+config APP_TB_PORT
+	int "ThingsBoard MQTT port"
+	default 1883
+	range 1 65535
+
+config APP_TB_ACCESS_TOKEN
+	string "ThingsBoard device access token"
+	default ""
+	help
+	  Secret: never commit it. Put it in app/local.conf (gitignored) and
+	  build with -DEXTRA_CONF_FILE=local.conf. Used as the MQTT user name.
+	  Empty: telemetry is not sent and an error is logged.
+
+config APP_MQTT_CLIENT_ID
+	string "MQTT client id"
+	default "zephyr-condition-monitor"
+
+config APP_TELEMETRY_PERIOD_MS
+	int "Telemetry publish period (ms)"
+	default 2000
+	range 500 3600000
+	help
+	  The latest record is published once per period.
+
+config APP_TELEMETRY_QUEUE_DEPTH
+	int "Telemetry records queued for the MQTT thread"
+	default 4
+	range 1 64
+
+config APP_MQTT_PRIORITY
+	int "MQTT thread priority"
+	default 10
+	help
+	  Lowest of the application threads: networking must never delay
+	  sampling or processing.
+
+config APP_MQTT_STACK_SIZE
+	int "MQTT thread stack size"
+	default 4096
+
+endif # APP_TRANSPORT_MQTT
+
+endmenu
