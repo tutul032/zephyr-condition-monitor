@@ -13,4 +13,7 @@ target_sources(app PRIVATE
   src/sensors/source_factory.cpp
   src/dsp/features.c
   src/health/health_monitor.cpp
+  src/led/led_factory.cpp
+  src/led/log_led.cpp
+  src/led/status_indicator.cpp
 )

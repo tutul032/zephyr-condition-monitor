@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+
+menu "Status LED"
+
+choice APP_LED
+	prompt "Status LED"
+	default APP_LED_LOG
+	help
+	  Concrete LED behind the led::Led interface. Selected per board in
+	  boards/*.conf.
+
+config APP_LED_LOG
+	bool "Virtual LED (log only)"
+	help
+	  Logs colour changes and keeps the colour for telemetry.
+
+endchoice
+
+endmenu
