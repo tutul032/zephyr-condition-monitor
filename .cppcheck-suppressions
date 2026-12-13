@@ -1,0 +1,2 @@
+# Zephyr and libc headers are not passed to cppcheck; it analyses our code only.
+missingIncludeSystem
