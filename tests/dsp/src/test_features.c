@@ -95,7 +95,8 @@ ZTEST(dsp_features, test_sine_peak_crest_kurtosis)
 	zassert_within(feat.kurtosis, 1.5f, 0.02f, "kurtosis %f", (double)feat.kurtosis);
 }
 
-/* Sine at f: the FFT peak is in the right bin (within one bin), and nearly
+/* Sine at f: the interpolated FFT peak is within 0.5 Hz of f (bins are
+ * 3.26 Hz wide; 160 Hz falls at bin 49.16, between bin centres), and nearly
  * all of its energy is in the band that contains f. */
 ZTEST(dsp_features, test_sine_dominant_frequency_and_band)
 {
@@ -112,7 +113,7 @@ ZTEST(dsp_features, test_sine_dominant_frequency_and_band)
 		 (double)feat.dominant_hz, (double)BIN_HZ, (double)feat.band_energy[1],
 		 (double)total, (double)(feat.rms * feat.rms));
 
-	zassert_within(feat.dominant_hz, 160.0f, BIN_HZ, "dominant %f Hz",
+	zassert_within(feat.dominant_hz, 160.0f, 0.5f, "dominant %f Hz",
 		       (double)feat.dominant_hz);
 	zassert_true(feat.band_energy[1] > 0.99f * total, "band 50..200 Hz holds %f of %f",
 		     (double)feat.band_energy[1], (double)total);

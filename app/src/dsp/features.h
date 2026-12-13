@@ -41,7 +41,8 @@ struct dsp_features {
 	float crest_factor; /* peak / rms; 0 if rms is 0 */
 	float kurtosis;     /* m4 / m2^2 (Pearson: Gaussian = 3); 0 if rms is 0 */
 	float band_energy[DSP_NUM_BANDS]; /* g^2, one-sided; sum is about the variance */
-	float dominant_hz;  /* centre frequency of the strongest bin (DC excluded) */
+	float dominant_hz;  /* strongest bin (DC excluded), refined to sub-bin
+			     * accuracy by parabolic interpolation of ln(power) */
 	float velocity_rms; /* mm/s over 10..1000 Hz, by integration in the frequency domain */
 };
 

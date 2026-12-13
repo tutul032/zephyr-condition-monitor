@@ -74,6 +74,46 @@ static void time_features(const float *x, float mean, struct dsp_features *out)
 	out->kurtosis = m2 > 0.0f ? m4 / (m2 * m2) : 0.0f;
 }
 
+/* One-sided power of bin k (1..N/2) of the last spectrum, in g^2. */
+static float bin_power(size_t k)
+{
+	if (k == N / 2U) {
+		/* Nyquist: real, stored in spectrum[1], not doubled. */
+		return 0.5f * power_scale * spectrum[1] * spectrum[1];
+	}
+	const float re = spectrum[2U * k];
+	const float im = spectrum[2U * k + 1U];
+	return power_scale * (re * re + im * im);
+}
+
+/*
+ * Sub-bin peak position: fit a parabola through ln(power) of bins k-1, k, k+1
+ * and return its vertex as a fractional bin. With a Hann window the main lobe
+ * is close to Gaussian, so the log-domain fit has a much smaller bias than a
+ * fit on linear power. Falls back to k at the spectrum edges or on zero power.
+ */
+static float interpolated_bin(size_t k)
+{
+	if (k < 2U || k >= N / 2U) {
+		return (float)k;
+	}
+	const float p_lo = bin_power(k - 1U);
+	const float p_mid = bin_power(k);
+	const float p_hi = bin_power(k + 1U);
+	if (p_lo <= 0.0f || p_mid <= 0.0f || p_hi <= 0.0f) {
+		return (float)k;
+	}
+	const float a = logf(p_lo);
+	const float b = logf(p_mid);
+	const float c = logf(p_hi);
+	const float denom = a - 2.0f * b + c;
+	if (denom >= 0.0f) { /* not a maximum */
+		return (float)k;
+	}
+	const float delta = 0.5f * (a - c) / denom;
+	return (float)k + fmaxf(-0.5f, fminf(0.5f, delta));
+}
+
 /* Frequency domain: band energies, dominant frequency, velocity RMS. */
 static void spectral_features(const float *x, float mean, struct dsp_features *out)
 {
@@ -91,15 +131,7 @@ static void spectral_features(const float *x, float mean, struct dsp_features *o
 
 	/* k = 0 (DC) is ~0 after mean removal and has no frequency: skipped. */
 	for (size_t k = 1; k <= N / 2U; ++k) {
-		float power;
-		if (k == N / 2U) {
-			/* Nyquist: real, stored in spectrum[1], not doubled. */
-			power = 0.5f * power_scale * spectrum[1] * spectrum[1];
-		} else {
-			const float re = spectrum[2U * k];
-			const float im = spectrum[2U * k + 1U];
-			power = power_scale * (re * re + im * im);
-		}
+		const float power = bin_power(k);
 		const float f = (float)k * BIN_HZ;
 
 		out->band_energy[band_of(f)] += power;
@@ -114,7 +146,7 @@ static void spectral_features(const float *x, float mean, struct dsp_features *o
 		}
 	}
 
-	out->dominant_hz = (float)best_bin * BIN_HZ;
+	out->dominant_hz = interpolated_bin(best_bin) * BIN_HZ;
 	out->velocity_rms = sqrtf(vel2);
 }
 

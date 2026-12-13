@@ -42,8 +42,11 @@ int main()
 			continue;
 		}
 
-		// On native_sim simulated time does not advance while code runs, so
-		// this reads 0 us there; on hardware it is the real processing time.
+		// Processing time of one block. k_cycle_get_32() counts the system
+		// timer's cycles. On native_sim that timer is simulated: simulated time
+		// only advances when the CPU idles (k_sleep etc.), never during a
+		// computation, so this always reads 0 us there. The figure is only
+		// meaningful on real hardware, where it is the true cycle count.
 		const uint32_t t0 = k_cycle_get_32();
 		rc = dsp_compute(block.x, sensors::kBlockSize, &feat_x);
 		const uint32_t dsp_us = k_cyc_to_us_floor32(k_cycle_get_32() - t0);
