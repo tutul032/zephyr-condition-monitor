@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # cppcheck + clang-tidy on app/src and tests. Any finding fails (exit 1).
-# Same script locally and in CI. clang-tidy needs compile databases from
-# native_sim builds:
-#   west build -b native_sim app -d build
-#   west build -b native_sim tests/sensors -d build-tests
+# Same script locally and in CI. clang-tidy needs the compile databases of
+# native_sim builds of the app (in build/) and of every test suite
+# tests/<suite> (in build-tests/<suite>). `--build` makes them first:
+#   scripts/static-analysis.sh --build
 # Override the locations with APP_BUILD_DIR / TESTS_BUILD_DIR, and the tools
 # with CPPCHECK / CLANG_TIDY (e.g. CLANG_TIDY=clang-tidy-21).
 set -uo pipefail
@@ -17,10 +17,24 @@ TESTS_BUILD_DIR="${TESTS_BUILD_DIR:-build-tests}"
 CPPCHECK="${CPPCHECK:-cppcheck}"
 CLANG_TIDY="${CLANG_TIDY:-clang-tidy}"
 
+# Test suites: directories under tests/ with a testcase.yaml.
+mapfile -t SUITES < <(find tests -mindepth 2 -maxdepth 2 -name testcase.yaml -printf '%h\n' |
+	xargs -n1 basename | sort)
+
+if [[ "${1:-}" == "--build" ]]; then
+	set -e
+	west build -b native_sim app -d "$APP_BUILD_DIR" -p auto
+	for suite in "${SUITES[@]}"; do
+		west build -b native_sim "tests/$suite" -d "$TESTS_BUILD_DIR/$suite" -p auto
+	done
+	set +e
+fi
+
 status=0
 
 echo "== $("$CPPCHECK" --version)"
-"$CPPCHECK" --enable=warning,style,performance,portability --std=c++17 --language=c++ \
+# .c files are analysed as C11, .cpp/.hpp as C++17.
+"$CPPCHECK" --enable=warning,style,performance,portability --std=c11 --std=c++17 \
 	--inline-suppr --suppressions-list=.cppcheck-suppressions --error-exitcode=1 \
 	--quiet -I app/src app/src tests || status=1
 
@@ -45,7 +59,9 @@ tidy() { # <build dir> <source dir>
 
 echo "== $("$CLANG_TIDY" --version | grep -m1 version)"
 tidy "$APP_BUILD_DIR" app/src || status=1
-tidy "$TESTS_BUILD_DIR" tests || status=1
+for suite in "${SUITES[@]}"; do
+	tidy "$TESTS_BUILD_DIR/$suite" "tests/$suite" || status=1
+done
 
 if [[ $status -ne 0 ]]; then
 	echo "static analysis: FAILED" >&2

@@ -126,15 +126,10 @@ jobs:
       - name: Install analysers
         run: sudo apt-get install -y --no-install-recommends cppcheck clang-tidy-21
 
-      # clang-tidy needs compile databases and generated headers.
-      - name: Build native_sim (compile databases)
-        working-directory: ${{ env.REPO_DIR }}
-        run: |
-          west build -b native_sim app -d build
-          west build -b native_sim tests/sensors -d build-tests
-
+      # --build first makes the native_sim compile databases (app and every
+      # tests/<suite>) that clang-tidy needs.
       - name: cppcheck + clang-tidy
         working-directory: ${{ env.REPO_DIR }}
         env:
           CLANG_TIDY: clang-tidy-21
-        run: ./scripts/static-analysis.sh
+        run: ./scripts/static-analysis.sh --build

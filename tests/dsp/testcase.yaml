@@ -1,0 +1,8 @@
+tests:
+  dsp.features:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    tags:
+      - dsp
