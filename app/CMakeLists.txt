@@ -28,6 +28,8 @@ target_sources_ifdef(CONFIG_APP_TRANSPORT_NULL app PRIVATE
 )
 target_sources_ifdef(CONFIG_APP_TRANSPORT_MQTT app PRIVATE
   src/transport/mqtt_transport.cpp
+  src/rpc/rpc_handler.cpp
+  src/rpc/rpc_json.c
   src/telemetry/telemetry_json.c
   src/telemetry/telemetry_record.cpp
 )

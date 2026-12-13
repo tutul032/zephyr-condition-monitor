@@ -40,16 +40,18 @@ BUILD_ASSERT(ARRAY_SIZE(telemetry_descr) == TELEMETRY_JSON_KEYS);
 
 /* Members are read through the descriptor (offsetof), which cppcheck does not
  * see because it is not given Zephyr's json.h. */
-struct attributes_json {
-	const char *fw_version; /* cppcheck-suppress unusedStructMember */
-	const char *board;      /* cppcheck-suppress unusedStructMember */
-	const char *scenario;   /* cppcheck-suppress unusedStructMember */
-};
-
 static const struct json_obj_descr attributes_descr[] = {
-	JSON_OBJ_DESCR_PRIM(struct attributes_json, fw_version, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct attributes_json, board, JSON_TOK_STRING),
-	JSON_OBJ_DESCR_PRIM(struct attributes_json, scenario, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, fw_version, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, board, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, scenario, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, led, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, led_mode, JSON_TOK_STRING),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, vel_warn, JSON_TOK_FLOAT_FP),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, vel_alarm, JSON_TOK_FLOAT_FP),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, kurt_warn, JSON_TOK_FLOAT_FP),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, kurt_alarm, JSON_TOK_FLOAT_FP),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, temp_warn, JSON_TOK_FLOAT_FP),
+	JSON_OBJ_DESCR_PRIM(struct telemetry_attributes, temp_alarm, JSON_TOK_FLOAT_FP),
 };
 
 static uint32_t sanitise(float *f)
@@ -108,13 +110,20 @@ int telemetry_json_encode(const struct telemetry_json *v, char *buf, size_t len,
 	return encode(telemetry_descr, ARRAY_SIZE(telemetry_descr), &c, buf, len);
 }
 
-int telemetry_json_encode_attributes(const char *fw_version, const char *board,
-				     const char *scenario, char *buf, size_t len)
+int telemetry_json_encode_attributes(const struct telemetry_attributes *a, char *buf,
+				     size_t len)
 {
-	if (fw_version == NULL || board == NULL || scenario == NULL) {
+	if (a == NULL || a->fw_version == NULL || a->board == NULL || a->scenario == NULL ||
+	    a->led == NULL || a->led_mode == NULL) {
 		return -EINVAL;
 	}
-	const struct attributes_json a = {fw_version, board, scenario};
+	struct telemetry_attributes c = *a;
 
-	return encode(attributes_descr, ARRAY_SIZE(attributes_descr), &a, buf, len);
+	(void)sanitise(&c.vel_warn);
+	(void)sanitise(&c.vel_alarm);
+	(void)sanitise(&c.kurt_warn);
+	(void)sanitise(&c.kurt_alarm);
+	(void)sanitise(&c.temp_warn);
+	(void)sanitise(&c.temp_alarm);
+	return encode(attributes_descr, ARRAY_SIZE(attributes_descr), &c, buf, len);
 }

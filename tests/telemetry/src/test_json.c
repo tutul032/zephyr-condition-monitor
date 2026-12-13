@@ -184,15 +184,46 @@ ZTEST(telemetry_json, test_rejects_null)
 	zassert_equal(telemetry_json_encode(&v, buf, sizeof(buf), NULL), -EINVAL);
 }
 
+static struct telemetry_attributes attributes(void)
+{
+	struct telemetry_attributes a = {
+		.fw_version = "0.1.0", .board = "native_sim/native", .scenario = "bearing_fault",
+		.led = "red", .led_mode = "auto",
+		.vel_warn = 1.5f, .vel_alarm = 4.5f, .kurt_warn = 4.0f, .kurt_alarm = 6.0f,
+		.temp_warn = 60.0f, .temp_alarm = 75.0f,
+	};
+	return a;
+}
+
 ZTEST(telemetry_json, test_attributes)
 {
-	const int len = telemetry_json_encode_attributes("0.1.0", "native_sim/native",
-							 "bearing_fault", buf, sizeof(buf));
+	const struct telemetry_attributes a = attributes();
+	const int len = telemetry_json_encode_attributes(&a, buf, sizeof(buf));
 	const char *expected =
 		"{\"fw_version\":\"0.1.0\",\"board\":\"native_sim/native\","
-		"\"scenario\":\"bearing_fault\"}";
+		"\"scenario\":\"bearing_fault\",\"led\":\"red\",\"led_mode\":\"auto\","
+		"\"vel_warn\":1.5,\"vel_alarm\":4.5,\"kurt_warn\":4,\"kurt_alarm\":6,"
+		"\"temp_warn\":60,\"temp_alarm\":75}";
 
 	zassert_str_equal(buf, expected);
 	zassert_equal(len, (int)strlen(expected));
-	zassert_equal(telemetry_json_encode_attributes(NULL, "b", "s", buf, sizeof(buf)), -EINVAL);
+}
+
+ZTEST(telemetry_json, test_attributes_invalid)
+{
+	struct telemetry_attributes a = attributes();
+
+	zassert_equal(telemetry_json_encode_attributes(NULL, buf, sizeof(buf)), -EINVAL);
+	a.led_mode = NULL;
+	zassert_equal(telemetry_json_encode_attributes(&a, buf, sizeof(buf)), -EINVAL);
+
+	a = attributes();
+	a.vel_warn = NAN;
+	a.temp_alarm = INFINITY;
+	zassert_true(telemetry_json_encode_attributes(&a, buf, sizeof(buf)) > 0);
+	zassert_not_null(strstr(buf, "\"vel_warn\":0,"), "%s", buf);
+	zassert_not_null(strstr(buf, "\"temp_alarm\":0}"), "%s", buf);
+
+	a = attributes();
+	zassert_equal(telemetry_json_encode_attributes(&a, buf, 40), -ENOMEM);
 }
