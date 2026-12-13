@@ -11,4 +11,5 @@ target_sources(app PRIVATE
   src/main.cpp
   src/sensors/replay_source.cpp
   src/sensors/source_factory.cpp
+  src/dsp/features.c
 )
