@@ -1,0 +1,140 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+# The repo is the T2 west manifest (west.yml: self.path zephyr-condition-monitor).
+# It is checked out into that subdirectory so the west workspace (zephyr/,
+# modules/) is $GITHUB_WORKSPACE itself, the same layout as a fresh clone.
+env:
+  REPO_DIR: zephyr-condition-monitor
+
+jobs:
+  tests:
+    name: Twister (native_sim)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ${{ env.REPO_DIR }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache west modules
+        uses: actions/cache@v6
+        with:
+          path: |
+            zephyr
+            modules
+          key: west-${{ hashFiles('zephyr-condition-monitor/west.yml') }}
+
+      # Also installs gcc-multilib/g++-multilib for 32-bit native_sim.
+      - uses: zephyrproject-rtos/action-zephyr-setup@v1.0.16
+        with:
+          app-path: ${{ env.REPO_DIR }}
+          sdk-version: 1.0.1
+          toolchains: arm-zephyr-eabi
+          enable-ccache: true
+          ccache-cache-key: tests
+
+      - name: Run twister
+        working-directory: ${{ env.REPO_DIR }}
+        run: west twister -T tests -p native_sim --inline-logs
+
+      - name: Upload twister-out
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: twister-out
+          path: ${{ env.REPO_DIR }}/twister-out/
+          if-no-files-found: ignore
+
+  build-stwin:
+    name: Build (steval_stwinbx1)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ${{ env.REPO_DIR }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache west modules
+        uses: actions/cache@v6
+        with:
+          path: |
+            zephyr
+            modules
+          key: west-${{ hashFiles('zephyr-condition-monitor/west.yml') }}
+
+      - uses: zephyrproject-rtos/action-zephyr-setup@v1.0.16
+        with:
+          app-path: ${{ env.REPO_DIR }}
+          sdk-version: 1.0.1
+          toolchains: arm-zephyr-eabi
+          enable-ccache: true
+          ccache-cache-key: stwin
+
+      - name: Build
+        working-directory: ${{ env.REPO_DIR }}
+        run: west build -b steval_stwinbx1 app
+
+  static-analysis:
+    name: Static analysis (cppcheck, clang-tidy)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: ${{ env.REPO_DIR }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Cache west modules
+        uses: actions/cache@v6
+        with:
+          path: |
+            zephyr
+            modules
+          key: west-${{ hashFiles('zephyr-condition-monitor/west.yml') }}
+
+      - uses: zephyrproject-rtos/action-zephyr-setup@v1.0.16
+        with:
+          app-path: ${{ env.REPO_DIR }}
+          sdk-version: 1.0.1
+          toolchains: arm-zephyr-eabi
+          enable-ccache: true
+          ccache-cache-key: analysis
+
+      - name: Install analysers
+        run: sudo apt-get install -y --no-install-recommends cppcheck clang-tidy-21
+
+      # clang-tidy needs compile databases and generated headers.
+      - name: Build native_sim (compile databases)
+        working-directory: ${{ env.REPO_DIR }}
+        run: |
+          west build -b native_sim app -d build
+          west build -b native_sim tests/sensors -d build-tests
+
+      - name: cppcheck + clang-tidy
+        working-directory: ${{ env.REPO_DIR }}
+        env:
+          CLANG_TIDY: clang-tidy-21
+        run: ./scripts/static-analysis.sh
