@@ -12,4 +12,5 @@ target_sources(app PRIVATE
   src/sensors/replay_source.cpp
   src/sensors/source_factory.cpp
   src/dsp/features.c
+  src/health/health_monitor.cpp
 )
