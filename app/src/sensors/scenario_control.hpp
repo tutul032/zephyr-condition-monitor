@@ -42,7 +42,7 @@ public:
 	virtual int set_scenario(Scenario s) = 0;
 
 	// Scenario of the most recently read block. Thread-safe.
-	virtual Scenario scenario() const = 0;
+	[[nodiscard]] virtual Scenario scenario() const = 0;
 
 protected:
 	~ScenarioControl() = default;

@@ -1,0 +1,34 @@
+# clang-tidy configuration for app/src and tests (C++17, Zephyr).
+# Run with scripts/static-analysis.sh; every enabled check is an error.
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -modernize-avoid-c-arrays,
+  -modernize-deprecated-headers,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-math-missing-parentheses,
+  -readability-function-cognitive-complexity,
+  -readability-uppercase-literal-suffix
+# Disabled above, and why:
+#   easily-swappable-parameters  DSP signatures are (buffer, count, rate) by nature
+#   avoid-c-arrays, deprecated-headers  Zephyr's minimal libcpp (CONFIG_MINIMAL_LIBCPP)
+#                                ships no <array>, <cmath>, <cerrno>; full libstdc++
+#                                is not worth the flash for this
+#   use-trailing-return-type     style only
+#   identifier-length            x/y/z, n, i are the domain names
+#   magic-numbers                physics constants are documented where they are used
+#   math-missing-parentheses     adds noise to DSP formulas without making them clearer
+#   function-cognitive-complexity, uppercase-literal-suffix  style only
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/(app/src|tests)/.*'
+ExcludeHeaderFilterRegex: '.*/(build[^/]*|twister-out[^/]*)/.*'
+CheckOptions:
+  # Zephyr's LOG_* and assertion macros expand to boolean code we do not own.
+  - key: readability-simplify-boolean-expr.IgnoreMacros
+    value: true

@@ -4,7 +4,6 @@
 
 #include <errno.h>
 #include <math.h>
-#include <string.h>
 
 #include "sensors/replay_source.hpp"
 
@@ -32,16 +31,42 @@ constexpr size_t blocks_for_seconds(unsigned s)
 SampleBlock block_a;
 SampleBlock block_b;
 
+// Exact float equality on purpose (not memcmp: float has no unique object
+// representation). Same seed must give the same values.
+bool x_equal(const SampleBlock &a, const SampleBlock &b)
+{
+	for (size_t i = 0; i < kBlockSize; ++i) {
+		if (a.x[i] != b.x[i]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Whole-block version of x_equal(), temperature included.
+bool blocks_equal(const SampleBlock &a, const SampleBlock &b)
+{
+	for (size_t i = 0; i < kBlockSize; ++i) {
+		if (a.x[i] != b.x[i] || a.y[i] != b.y[i] || a.z[i] != b.z[i]) {
+			return false;
+		}
+	}
+	return a.temperature_c == b.temperature_c;
+}
+
 double kurtosis_of_x(ReplaySource &src, size_t blocks)
 {
 	// Two passes over regenerated data would change the stream, so collect
 	// raw moments in one pass and convert to central moments.
-	double s1 = 0, s2 = 0, s3 = 0, s4 = 0;
+	double s1 = 0;
+	double s2 = 0;
+	double s3 = 0;
+	double s4 = 0;
 	size_t n = 0;
 	for (size_t b = 0; b < blocks; ++b) {
 		zassert_ok(src.read_block(block_a));
-		for (size_t i = 0; i < kBlockSize; ++i) {
-			const double v = block_a.x[i];
+		for (const float xi : block_a.x) {
+			const auto v = static_cast<double>(xi);
 			s1 += v;
 			s2 += v * v;
 			s3 += v * v * v;
@@ -50,7 +75,9 @@ double kurtosis_of_x(ReplaySource &src, size_t blocks)
 		n += kBlockSize;
 	}
 	const double m = s1 / n;
-	const double e2 = s2 / n, e3 = s3 / n, e4 = s4 / n;
+	const double e2 = s2 / n;
+	const double e3 = s3 / n;
+	const double e4 = s4 / n;
 	const double var = e2 - m * m;
 	const double m4 = e4 - 4 * m * e3 + 6 * m * m * e2 - 3 * m * m * m * m;
 	return m4 / (var * var);
@@ -68,7 +95,8 @@ size_t dft_peak_bin(const float *x)
 	size_t best_bin = 0;
 	double best_mag = -1.0;
 	for (size_t k = 1; k <= kBlockSize / 2; ++k) {
-		double re = 0, im = 0;
+		double re = 0;
+		double im = 0;
 		for (size_t i = 0; i < kBlockSize; ++i) {
 			const double w = 2.0 * kPi * static_cast<double>(k * i % kBlockSize) /
 					 kBlockSize;
@@ -87,7 +115,8 @@ size_t dft_peak_bin(const float *x)
 // Phase of the 1x tone in x relative to sin(2 pi 25 Hz t), t = 0 at block start.
 double phase_of_1x(const float *x)
 {
-	double cs = 0, cc = 0;
+	double cs = 0;
+	double cc = 0;
 	for (size_t i = 0; i < kBlockSize; ++i) {
 		const double w = 2.0 * kPi * kShaftHz * static_cast<double>(i) / kSampleRateHz;
 		cs += static_cast<double>(x[i]) * sin(w);
@@ -109,8 +138,7 @@ ZTEST(replay_source, test_same_seed_identical_blocks)
 		for (int blk = 0; blk < 5; ++blk) {
 			zassert_ok(a.read_block(block_a));
 			zassert_ok(b.read_block(block_b));
-			zassert_mem_equal(&block_a, &block_b, sizeof(SampleBlock),
-					  "%s: block %d differs", sensors::scenario_name(s), blk);
+			zassert_true(blocks_equal(block_a, block_b), "%s: block %d differs", sensors::scenario_name(s), blk);
 		}
 	}
 }
@@ -123,8 +151,7 @@ ZTEST(replay_source, test_different_seeds_differ)
 		ReplaySource b{s, 2};
 		zassert_ok(a.read_block(block_a));
 		zassert_ok(b.read_block(block_b));
-		zassert_not_equal(memcmp(block_a.x, block_b.x, sizeof(block_a.x)), 0,
-				  "%s: seeds 1 and 2 gave identical x", sensors::scenario_name(s));
+		zassert_false(x_equal(block_a, block_b), "%s: seeds 1 and 2 gave identical x", sensors::scenario_name(s));
 	}
 }
 
@@ -136,7 +163,11 @@ ZTEST(replay_source, test_scenarios_within_documented_limits)
 	for (Scenario s : kAllScenarios) {
 		const sensors::ScenarioLimits &lim = sensors::limits(s);
 		ReplaySource src{s, 7};
-		float xy_max = 0, z_min = 100, z_max = -100, t_min = 1000, t_max = -1000;
+		float xy_max = 0;
+		float z_min = 100;
+		float z_max = -100;
+		float t_min = 1000;
+		float t_max = -1000;
 
 		for (size_t b = 0; b < blocks; ++b) {
 			zassert_ok(src.read_block(block_a));

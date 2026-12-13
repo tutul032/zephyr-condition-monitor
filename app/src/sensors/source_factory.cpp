@@ -4,13 +4,13 @@
 
 #include <zephyr/kernel.h>
 
-#if defined(CONFIG_APP_SAMPLE_SOURCE_REPLAY)
+#ifdef CONFIG_APP_SAMPLE_SOURCE_REPLAY
 #include "sensors/replay_source.hpp"
 #endif
 
 namespace sensors {
 
-#if defined(CONFIG_APP_SAMPLE_SOURCE_REPLAY)
+#ifdef CONFIG_APP_SAMPLE_SOURCE_REPLAY
 
 namespace {
 

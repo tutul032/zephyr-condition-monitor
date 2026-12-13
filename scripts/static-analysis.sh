@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# cppcheck + clang-tidy on app/src and tests. Any finding fails (exit 1).
+# Same script locally and in CI. clang-tidy needs compile databases from
+# native_sim builds:
+#   west build -b native_sim app -d build
+#   west build -b native_sim tests/sensors -d build-tests
+# Override the locations with APP_BUILD_DIR / TESTS_BUILD_DIR, and the tools
+# with CPPCHECK / CLANG_TIDY (e.g. CLANG_TIDY=clang-tidy-21).
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+APP_BUILD_DIR="${APP_BUILD_DIR:-build}"
+TESTS_BUILD_DIR="${TESTS_BUILD_DIR:-build-tests}"
+CPPCHECK="${CPPCHECK:-cppcheck}"
+CLANG_TIDY="${CLANG_TIDY:-clang-tidy}"
+
+status=0
+
+echo "== $("$CPPCHECK" --version)"
+"$CPPCHECK" --enable=warning,style,performance,portability --std=c++17 --language=c++ \
+	--inline-suppr --suppressions-list=.cppcheck-suppressions --error-exitcode=1 \
+	--quiet -I app/src app/src tests || status=1
+
+# Zephyr's compile commands carry GCC-only flags that clang rejects. Use a
+# copy of the database with those flags stripped.
+tidy() { # <build dir> <source dir>
+	if [[ ! -f "$1/compile_commands.json" ]]; then
+		echo "missing $1/compile_commands.json (build it first, see header)" >&2
+		return 1
+	fi
+	local db_dir rc
+	db_dir="$(mktemp -d)"
+	sed -E 's/ -f(no-)?(freestanding|reorder-functions)\b//g' \
+		"$1/compile_commands.json" >"$db_dir/compile_commands.json"
+	echo "== clang-tidy $2 (database: $1)"
+	find "$2" \( -name '*.cpp' -o -name '*.c' \) -print0 | sort -z |
+		xargs -0 "$CLANG_TIDY" --quiet -p "$db_dir"
+	rc=$?
+	rm -rf "$db_dir"
+	return $rc
+}
+
+echo "== $("$CLANG_TIDY" --version | grep -m1 version)"
+tidy "$APP_BUILD_DIR" app/src || status=1
+tidy "$TESTS_BUILD_DIR" tests || status=1
+
+if [[ $status -ne 0 ]]; then
+	echo "static analysis: FAILED" >&2
+else
+	echo "static analysis: clean"
+fi
+exit $status

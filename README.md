@@ -1,5 +1,7 @@
 # zephyr-condition-monitor
 
+[![CI](https://github.com/tutul032/zephyr-condition-monitor/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/tutul032/zephyr-condition-monitor/actions/workflows/ci.yml)
+
 Vibration/temperature condition-monitoring node on Zephyr RTOS (v4.5.0).
 Target board: ST STWIN.box (`steval_stwinbx1`); develop and test on `native_sim`.
 
@@ -40,6 +42,21 @@ west build -b steval_stwinbx1 app -d build-stwin -p auto   # real board, build o
 
 west twister -T tests -p native_sim        # tests
 ```
+
+### Static analysis
+
+cppcheck and clang-tidy (config: `.clang-tidy`, `.cppcheck-suppressions`) run on
+`app/src` and `tests`; any finding fails. clang-tidy reads the compile databases
+of two native_sim builds:
+
+```sh
+west build -b native_sim app -d build -p auto
+west build -b native_sim tests/sensors -d build-tests -p auto
+scripts/static-analysis.sh
+```
+
+CI (`.github/workflows/ci.yml`) runs twister, the `steval_stwinbx1` build and
+static analysis on every push to `master` and every pull request.
 
 Expected output on `native_sim`:
 
