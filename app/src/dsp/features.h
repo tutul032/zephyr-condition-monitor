@@ -17,9 +17,13 @@ extern "C" {
 #endif
 
 /* Must match sensors::kBlockSize and sensors::kSampleRateHz (checked in main.cpp). */
+/* C header: plain macros. An enum would need a fixed base type, which C
+ * cannot give, so the C++-only macro-to-enum check is off for these lines. */
+/* NOLINTBEGIN(modernize-macro-to-enum) */
 #define DSP_BLOCK_SIZE     1024U
-#define DSP_SAMPLE_RATE_HZ 3333.0f
 #define DSP_NUM_BANDS      5U
+/* NOLINTEND(modernize-macro-to-enum) */
+#define DSP_SAMPLE_RATE_HZ 3333.0f
 
 /* Velocity RMS band, ISO 10816 style. */
 #define DSP_VELOCITY_F_MIN_HZ 10.0f
