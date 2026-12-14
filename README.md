@@ -139,7 +139,9 @@ Docker. `steval_stwinbx1` has no network yet and uses a null transport
 (telemetry is discarded; the build pulls in no networking).
 
 1. In ThingsBoard, create the device `stwin-node-01` and copy its access token
-   (Devices > stwin-node-01 > Copy access token).
+   (Devices > stwin-node-01 > Copy access token). To set up the device
+   profile, alarm rule, customer and dashboard as well, follow
+   [thingsboard/README.md](thingsboard/README.md).
 2. Put the token in `app/local.conf`, which is gitignored. Never commit it.
 
    ```sh
@@ -251,6 +253,18 @@ API (`POST /api/rpc/twoway/<device id>`). Settings: `TB_URL`
 (`5000`). It exits 3 if the node replied `ok:false`, 1 if ThingsBoard or the
 node could not be reached. On a dashboard, an RPC button widget (e.g. "RPC
 button" or "Round switch") with the same method and params does the same.
+
+### Dashboard
+
+![Condition Monitor dashboard in ThingsBoard](docs/images/dashboard.png)
+
+The `Condition Monitor` dashboard shows velocity RMS, kurtosis and temperature
+over time, the health state, LED colour and dominant frequency, the active
+`Machine health` alarms, and buttons that call `setLed` and `setScenario`.
+The device profile, alarm rule and dashboard are exported in
+[`thingsboard/`](thingsboard/); [thingsboard/README.md](thingsboard/README.md)
+has the import steps for a fresh ThingsBoard, including the customer
+`Demo Plant` and a customer user who sees only this device and dashboard.
 
 ## License
 
