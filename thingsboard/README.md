@@ -33,7 +33,7 @@ resolves on import only if the device already exists.
 4. **Device.** Entities > Devices > **+** > Add new device: name
    `stwin-node-01`, device profile `STWIN node`. Then on its row, Assign to
    customer > `Demo Plant`. Open the device and Copy access token: it goes
-   into `app/local.conf` (see the main README, "Telemetry to ThingsBoard").
+   into `app/local.conf` (see [docs/telemetry-rpc.md](../docs/telemetry-rpc.md#telemetry-to-thingsboard)).
 5. **Dashboard.** Dashboards > **+** > Import dashboard > `dashboard.json`.
    No "missing aliases" dialog should appear; if it does, the device from
    step 4 is missing or named differently. Then on its row, Assign to
@@ -61,7 +61,7 @@ resolves on import only if the device already exists.
   temperature.
 - Value cards: `state`, `led`, dominant frequency x.
 - Alarms table: active alarms of the device.
-- Command buttons (RPC, see "Remote control (RPC)" in the main README):
+- Command buttons (RPC, see [docs/telemetry-rpc.md](../docs/telemetry-rpc.md#remote-control-rpc)):
   SetLed Red / Green / Auto (`setLed`), Bearing Fault / Set Normal
   (`setScenario`).
 
